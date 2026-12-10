@@ -7,6 +7,8 @@ use App\Modules\Progress\HealthRecords\Models\PetMedicationRecord;
 use App\Modules\Progress\HealthRecords\Models\PetVaccinationRecord;
 use App\Modules\Progress\HealthRecords\Models\PetVeterinaryVisit;
 use App\Modules\Progress\HealthRecords\Models\PetWeightRecord;
+use App\Modules\Progress\PetDevelopment\Models\PetDevelopmentRecord;
+use App\Modules\Progress\PetDevelopment\Models\PetMilestone;
 use Database\Factories\PetFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -76,5 +78,15 @@ class Pet extends Model
     public function healthObservations(): HasMany
     {
         return $this->hasMany(PetHealthObservation::class);
+    }
+
+    public function milestones(): HasMany
+    {
+        return $this->hasMany(PetMilestone::class);
+    }
+
+    public function developmentRecords(): HasMany
+    {
+        return $this->hasMany(PetDevelopmentRecord::class);
     }
 }

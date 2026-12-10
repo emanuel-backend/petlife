@@ -29,6 +29,7 @@ function archive() {
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <Link :href="`/pets/${pet.id}/health-records`" class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">Histórico de saúde</Link>
+                        <Link :href="`/pets/${pet.id}/development`" class="rounded-xl border border-emerald-200 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Desenvolvimento</Link>
                         <Link :href="`/pets/${pet.id}/edit`" class="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold hover:bg-stone-50">Editar</Link>
                         <button type="button" :disabled="archiveForm.processing" class="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60" @click="archive">
                             {{ archiveForm.processing ? 'Arquivando...' : 'Arquivar' }}

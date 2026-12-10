@@ -3,6 +3,8 @@ import { Link } from '@inertiajs/vue3';
 import { computed, onMounted, reactive, ref } from 'vue';
 import PetLayout from '../../Layouts/PetLayout.vue';
 import HealthRecordForm from '../../Modules/Progress/HealthRecordForm.vue';
+import WeightHistoryChart from '../../Modules/Progress/WeightHistoryChart.vue';
+import { ProgressApiError, requestProgressApi } from '../../Modules/Progress/requestProgressApi.js';
 
 const props = defineProps({
     pet: { type: Object, required: true },
@@ -47,94 +49,12 @@ const visibleErrors = computed(() => selectedCategories.value
 const isLoading = computed(() => selectedCategories.value.some(({ key }) => recordStates[key].loading));
 const hasMore = computed(() => selectedCategories.value.some(({ key }) => recordStates[key].next));
 
-const chartPoints = computed(() => {
-    const measurements = [...recordStates.weight.data].sort((a, b) => (
-        a.measured_at.localeCompare(b.measured_at) || a.id - b.id
-    ));
-
-    if (!measurements.length) {
-        return [];
-    }
-
-    const weights = measurements.map(({ weight }) => Number(weight));
-    const min = Math.min(...weights);
-    const max = Math.max(...weights);
-    const padding = Math.max((max - min) * 0.15, 0.5);
-    const range = max - min + padding * 2;
-
-    return measurements.map((measurement, index) => ({
-        ...measurement,
-        x: measurements.length === 1 ? 320 : 48 + (index * 544) / (measurements.length - 1),
-        y: 174 - ((Number(measurement.weight) - min + padding) / range) * 132,
-    }));
-});
-
-const chartLine = computed(() => chartPoints.value.map(({ x, y }) => `${x},${y}`).join(' '));
-
 function collectionUrl(category) {
     return `/api/pets/${props.pet.id}/${category.path}`;
 }
 
-function xsrfToken() {
-    const cookie = document.cookie.split('; ').find((value) => value.startsWith('XSRF-TOKEN='));
-
-    return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : '';
-}
-
-class ApiError extends Error {
-    constructor(message, status, errors = {}) {
-        super(message);
-        this.status = status;
-        this.validationErrors = errors;
-    }
-}
-
-async function requestApi(url, method = 'GET', data = null) {
-    const headers = {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-    };
-
-    const options = {
-        method,
-        credentials: 'same-origin',
-        headers,
-    };
-
-    if (data !== null) {
-        headers['Content-Type'] = 'application/json';
-        const token = xsrfToken();
-
-        if (token) {
-            headers['X-XSRF-TOKEN'] = token;
-        }
-
-        options.body = JSON.stringify(data);
-    }
-
-    const response = await fetch(new URL(url, window.location.origin), options);
-
-    if (response.status === 204) {
-        return null;
-    }
-
-    let payload;
-
-    try {
-        payload = await response.json();
-    } catch {
-        throw new Error('O servidor retornou uma resposta inválida. Tente novamente.');
-    }
-
-    if (!response.ok) {
-        throw new ApiError(payload.message ?? 'Não foi possível concluir a solicitação.', response.status, payload.errors);
-    }
-
-    return payload;
-}
-
 function errorMessage(error) {
-    if (error instanceof ApiError) {
+    if (error instanceof ProgressApiError) {
         if (error.status === 401) {
             return 'Sua sessão expirou. Entre novamente para continuar.';
         }
@@ -162,7 +82,7 @@ async function loadCategory(categoryKey, { url = null, append = false } = {}) {
     state.error = null;
 
     try {
-        const response = await requestApi(url ?? collectionUrl(category));
+        const response = await requestProgressApi(url ?? collectionUrl(category));
         state.data = append ? [...state.data, ...response.data] : response.data;
         state.next = response.links?.next ?? null;
     } catch (error) {
@@ -218,12 +138,12 @@ async function saveRecord(data) {
     const url = editor.record ? `${baseUrl}/${editor.record.id}` : baseUrl;
 
     try {
-        await requestApi(url, editor.record ? 'PUT' : 'POST', data);
+        await requestProgressApi(url, editor.record ? 'PUT' : 'POST', data);
         const savedCategory = editor.category;
         closeEditor();
         await loadCategory(savedCategory);
     } catch (error) {
-        if (error instanceof ApiError && error.status === 422) {
+        if (error instanceof ProgressApiError && error.status === 422) {
             formErrors.value = error.validationErrors;
         }
 
@@ -245,7 +165,7 @@ async function deleteRecord(item) {
     actionError.value = '';
 
     try {
-        await requestApi(`${collectionUrl(item.category)}/${item.record.id}`, 'DELETE');
+        await requestProgressApi(`${collectionUrl(item.category)}/${item.record.id}`, 'DELETE');
         await loadCategory(item.category.key);
     } catch (error) {
         actionError.value = errorMessage(error);
@@ -395,51 +315,12 @@ onMounted(loadAll);
                 </button>
             </nav>
 
-            <section v-if="activeCategory === 'all' || activeCategory === 'weight'" class="mt-5 rounded-2xl bg-emerald-50 p-5 sm:p-6">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <p class="text-sm font-semibold uppercase tracking-wide text-emerald-800">Evolução do peso</p>
-                        <p class="mt-1 text-sm text-stone-600">Medições registradas ao longo do tempo.</p>
-                    </div>
-                    <p v-if="chartPoints.length" class="text-sm font-semibold text-emerald-900">
-                        {{ chartPoints.length }} {{ chartPoints.length === 1 ? 'medição' : 'medições' }}
-                    </p>
-                </div>
-
-                <div v-if="chartPoints.length" class="mt-4">
-                    <svg
-                        viewBox="0 0 640 210"
-                        role="img"
-                        :aria-label="`Gráfico de evolução do peso de ${pet.name}`"
-                        class="h-52 w-full overflow-visible"
-                    >
-                        <line x1="40" y1="174" x2="600" y2="174" stroke="#a7f3d0" stroke-width="2" />
-                        <polyline
-                            v-if="chartPoints.length > 1"
-                            :points="chartLine"
-                            fill="none"
-                            stroke="#047857"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            stroke-width="4"
-                        />
-                        <circle
-                            v-for="point in chartPoints"
-                            :key="point.id"
-                            :cx="point.x"
-                            :cy="point.y"
-                            r="5"
-                            fill="#047857"
-                        >
-                            <title>{{ formatDate(point.measured_at) }} · {{ point.weight }} kg</title>
-                        </circle>
-                    </svg>
-                    <p class="text-center text-xs text-stone-500">Peso registrado em kg · datas aparecem no histórico abaixo</p>
-                </div>
-                <div v-else class="mt-4 rounded-xl border border-dashed border-emerald-200 bg-white/70 px-4 py-6 text-center text-sm text-stone-600">
-                    Ainda não há medições de peso para exibir.
-                </div>
-            </section>
+            <WeightHistoryChart
+                v-if="activeCategory === 'all' || activeCategory === 'weight'"
+                class="mt-5"
+                :pet-name="pet.name"
+                :measurements="recordStates.weight.data"
+            />
 
             <div v-if="actionError && !editor.open" role="alert" class="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
                 {{ actionError }}

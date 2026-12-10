@@ -96,6 +96,7 @@ describe('HealthRecords page', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain('Peso: 8,25 kg');
+        expect(wrapper.get('[aria-label="Gráfico de evolução do peso de Luna"]').findAll('circle')).toHaveLength(1);
 
         const tabs = wrapper.findAll('nav[aria-label="Categorias do histórico"] button');
         await tabs.find((tab) => tab.text().includes('Vacinas')).trigger('click');

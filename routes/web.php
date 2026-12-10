@@ -8,6 +8,9 @@ use App\Modules\Progress\HealthRecords\Http\Controllers\PetMedicationRecordContr
 use App\Modules\Progress\HealthRecords\Http\Controllers\PetVaccinationRecordController;
 use App\Modules\Progress\HealthRecords\Http\Controllers\PetVeterinaryVisitController;
 use App\Modules\Progress\HealthRecords\Http\Controllers\PetWeightRecordController;
+use App\Modules\Progress\PetDevelopment\Http\Controllers\PetDevelopmentPageController;
+use App\Modules\Progress\PetDevelopment\Http\Controllers\PetDevelopmentRecordController;
+use App\Modules\Progress\PetDevelopment\Http\Controllers\PetMilestoneController;
 use App\Modules\Progress\TaskProgress\Http\Controllers\TaskProgressController;
 use App\Modules\Progress\TaskProgress\Http\Controllers\TaskProgressPageController;
 use App\Modules\Tasks\Http\Controllers\TaskController;
@@ -32,6 +35,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pets/{pet}/photo', [PetController::class, 'photo'])->name('pets.photo');
     Route::patch('/pets/{pet}/restore', [PetController::class, 'restore'])->name('pets.restore');
     Route::get('/pets/{pet}/health-records', [HealthRecordsPageController::class, 'show'])->name('pets.health-records.index');
+    Route::get('/pets/{pet}/development', [PetDevelopmentPageController::class, 'show'])->name('pets.development.index');
     Route::get('/pets/{pet}/edit', [PetController::class, 'edit'])->name('pets.edit');
     Route::put('/pets/{pet}', [PetController::class, 'update'])->name('pets.update');
     Route::delete('/pets/{pet}', [PetController::class, 'destroy'])->name('pets.destroy');
@@ -80,5 +84,17 @@ Route::middleware('auth')->group(function () {
         Route::get('/health-observations/{record}', [PetHealthObservationController::class, 'show'])->name('health-observations.show');
         Route::put('/health-observations/{record}', [PetHealthObservationController::class, 'update'])->name('health-observations.update');
         Route::delete('/health-observations/{record}', [PetHealthObservationController::class, 'destroy'])->name('health-observations.destroy');
+
+        Route::get('/milestones', [PetMilestoneController::class, 'index'])->name('milestones.index');
+        Route::post('/milestones', [PetMilestoneController::class, 'store'])->name('milestones.store');
+        Route::get('/milestones/{record}', [PetMilestoneController::class, 'show'])->name('milestones.show');
+        Route::put('/milestones/{record}', [PetMilestoneController::class, 'update'])->name('milestones.update');
+        Route::delete('/milestones/{record}', [PetMilestoneController::class, 'destroy'])->name('milestones.destroy');
+
+        Route::get('/development-records', [PetDevelopmentRecordController::class, 'index'])->name('development-records.index');
+        Route::post('/development-records', [PetDevelopmentRecordController::class, 'store'])->name('development-records.store');
+        Route::get('/development-records/{record}', [PetDevelopmentRecordController::class, 'show'])->name('development-records.show');
+        Route::put('/development-records/{record}', [PetDevelopmentRecordController::class, 'update'])->name('development-records.update');
+        Route::delete('/development-records/{record}', [PetDevelopmentRecordController::class, 'destroy'])->name('development-records.destroy');
     });
 });
