@@ -4,7 +4,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import PetLayout from '../../Layouts/PetLayout.vue';
 import PetDevelopmentForm from '../../Modules/Progress/PetDevelopmentForm.vue';
 import WeightHistoryChart from '../../Modules/Progress/WeightHistoryChart.vue';
-import { ProgressApiError, requestProgressApi } from '../../Modules/Progress/requestProgressApi.js';
+import {
+    ProgressApiError,
+    ProgressApiResponseError,
+    requestProgressApi,
+} from '../../Modules/Progress/requestProgressApi.js';
 
 const props = defineProps({
     pet: { type: Object, required: true },
@@ -16,9 +20,16 @@ const categories = [
 ];
 
 const recordStates = reactive(Object.fromEntries(
-    categories.map(({ key }) => [key, { data: [], next: null, loading: false, error: null }]),
+    categories.map(({ key }) => [key, {
+        data: [],
+        total: null,
+        next: null,
+        loading: false,
+        error: null,
+        retryRequest: null,
+    }]),
 ));
-const weightState = reactive({ data: [], next: null, loading: false, error: null });
+const weightState = reactive({ data: [], next: null, loading: false, error: null, retryRequest: null });
 const activeCategory = ref('milestone');
 const editor = reactive({ open: false, category: 'milestone', record: null });
 const formErrors = ref({});
@@ -34,6 +45,10 @@ function collectionUrl(category) {
 }
 
 function errorMessage(error) {
+    if (error instanceof ProgressApiResponseError) {
+        return error.message;
+    }
+
     if (error instanceof ProgressApiError) {
         if (error.status === 401) {
             return 'Sua sessão expirou. Entre novamente para continuar.';
@@ -50,6 +65,8 @@ function errorMessage(error) {
         if (error.status === 422) {
             return 'Confira os campos destacados e tente novamente.';
         }
+
+        return `O servidor respondeu com erro (HTTP ${error.status}). Tente novamente.`;
     }
 
     return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
@@ -60,11 +77,14 @@ async function loadCategory(categoryKey, { url = null, append = false } = {}) {
     const state = recordStates[categoryKey];
     state.loading = true;
     state.error = null;
+    state.retryRequest = { url, append };
 
     try {
         const response = await requestProgressApi(url ?? collectionUrl(category));
         state.data = append ? [...state.data, ...response.data] : response.data;
+        state.total = Number.isFinite(response.meta?.total) ? response.meta.total : null;
         state.next = response.links?.next ?? null;
+        state.retryRequest = null;
     } catch (error) {
         state.error = errorMessage(error);
     } finally {
@@ -75,11 +95,13 @@ async function loadCategory(categoryKey, { url = null, append = false } = {}) {
 async function loadWeight({ url = null, append = false } = {}) {
     weightState.loading = true;
     weightState.error = null;
+    weightState.retryRequest = { url, append };
 
     try {
         const response = await requestProgressApi(url ?? `/api/pets/${props.pet.id}/weight-records`);
         weightState.data = append ? [...weightState.data, ...response.data] : response.data;
         weightState.next = response.links?.next ?? null;
+        weightState.retryRequest = null;
     } catch (error) {
         weightState.error = errorMessage(error);
     } finally {
@@ -192,6 +214,20 @@ async function deleteRecord(record) {
     }
 }
 
+function retryCategory(categoryKey) {
+    const state = recordStates[categoryKey];
+
+    if (state.retryRequest && !state.loading) {
+        loadCategory(categoryKey, state.retryRequest);
+    }
+}
+
+function retryWeight() {
+    if (weightState.retryRequest && !weightState.loading) {
+        loadWeight(weightState.retryRequest);
+    }
+}
+
 function loadMore() {
     if (currentState.value.next && !currentState.value.loading) {
         loadCategory(activeCategory.value, { url: currentState.value.next, append: true });
@@ -266,7 +302,7 @@ onMounted(loadAll);
                     @click="activeCategory = category.key"
                 >
                     {{ category.label }}
-                    <span class="ml-1 opacity-75">({{ recordStates[category.key].data.length }})</span>
+                    <span class="ml-1 opacity-75">({{ recordStates[category.key].total ?? recordStates[category.key].data.length }})</span>
                 </button>
             </nav>
 
@@ -274,11 +310,15 @@ onMounted(loadAll);
                 <div v-if="weightState.loading && !weightState.data.length" role="status" class="rounded-2xl bg-stone-50 px-5 py-8 text-center text-stone-600">
                     Carregando histórico de peso...
                 </div>
-                <WeightHistoryChart v-else :pet-name="pet.name" :measurements="weightState.data" />
+                <WeightHistoryChart
+                    v-else-if="!weightState.error || weightState.data.length"
+                    :pet-name="pet.name"
+                    :measurements="weightState.data"
+                />
 
                 <div v-if="weightState.error" role="alert" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
                     <span>{{ weightState.error }}</span>
-                    <button type="button" class="font-semibold underline" :disabled="weightState.loading" @click="loadWeight()">
+                    <button type="button" class="font-semibold underline" :disabled="weightState.loading" @click="retryWeight">
                         Tentar novamente
                     </button>
                 </div>
@@ -299,7 +339,7 @@ onMounted(loadAll);
             </p>
             <div v-if="currentState.error" role="alert" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
                 <span>{{ currentState.error }}</span>
-                <button type="button" class="font-semibold underline" :disabled="currentState.loading" @click="loadCategory(activeCategory)">
+                <button type="button" class="font-semibold underline" :disabled="currentState.loading" @click="retryCategory(activeCategory)">
                     Tentar novamente
                 </button>
             </div>

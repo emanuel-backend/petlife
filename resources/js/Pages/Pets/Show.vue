@@ -30,12 +30,16 @@ function archive() {
                     <div class="flex flex-wrap gap-2">
                         <Link :href="`/pets/${pet.id}/health-records`" class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">Histórico de saúde</Link>
                         <Link :href="`/pets/${pet.id}/development`" class="rounded-xl border border-emerald-200 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Desenvolvimento</Link>
-                        <Link :href="`/pets/${pet.id}/edit`" class="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold hover:bg-stone-50">Editar</Link>
-                        <button type="button" :disabled="archiveForm.processing" class="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60" @click="archive">
+                        <Link v-if="!pet.deleted_at" :href="`/pets/${pet.id}/edit`" class="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold hover:bg-stone-50">Editar</Link>
+                        <button v-if="!pet.deleted_at" type="button" :disabled="archiveForm.processing" class="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60" @click="archive">
                             {{ archiveForm.processing ? 'Arquivando...' : 'Arquivar' }}
                         </button>
                     </div>
                 </div>
+
+                <p v-if="pet.deleted_at" role="status" class="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    Pet arquivado: estes detalhes estão disponíveis somente para consulta.
+                </p>
 
                 <dl class="mt-7 grid gap-4 rounded-2xl bg-stone-50 p-5 sm:grid-cols-3">
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-stone-500">Nascimento</dt><dd class="mt-1">{{ pet.birth_date ?? 'Não informado' }}</dd></div>

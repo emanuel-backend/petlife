@@ -20,7 +20,7 @@ class SavePetMedicationRecordRequest extends FormRequest
             'medication_name' => ['required', 'string', 'max:255'],
             'instructions' => ['nullable', 'string', 'max:5000'],
             'started_at' => ['required', 'date_format:Y-m-d'],
-            'ended_at' => ['nullable', 'date_format:Y-m-d'],
+            'ended_at' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:started_at'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }

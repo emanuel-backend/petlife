@@ -7,6 +7,7 @@ use App\Modules\Progress\HealthRecords\Models\PetMedicationRecord;
 use App\Modules\Progress\HealthRecords\Models\PetVaccinationRecord;
 use App\Modules\Progress\HealthRecords\Models\PetVeterinaryVisit;
 use App\Modules\Progress\HealthRecords\Models\PetWeightRecord;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Schema;
 
 function createProgressPet(array $attributes = []): Pet
@@ -117,6 +118,50 @@ it('updates Pet.weight from the latest measurement and ignores older late-entere
     expect($pet->fresh()->weight)->toBe($older->weight);
     $older->delete();
     expect($pet->fresh()->weight)->toBeNull();
+});
+
+it('records profile weight changes as new measurements when a history exists', function () {
+    CarbonImmutable::setTestNow('2026-12-10 12:00:00');
+    $pet = createProgressPet(['weight' => '4.20']);
+    $pet->weightRecords()->create([
+        'weight' => '4.20',
+        'measured_at' => '2026-12-09',
+    ]);
+    $this->actingAs($pet->user);
+
+    $this->put(route('pets.update', $pet), [
+        'name' => $pet->name,
+        'species' => $pet->species,
+        'weight' => '5.35',
+    ])->assertRedirect(route('pets.show', $pet));
+
+    $latest = $pet->weightRecords()
+        ->orderByDesc('measured_at')
+        ->orderByDesc('id')
+        ->firstOrFail();
+
+    expect($pet->weightRecords()->count())->toBe(2)
+        ->and($latest->weight)->toBe('5.35')
+        ->and($latest->measured_at->toDateString())->toBe('2026-12-10')
+        ->and($pet->fresh()->weight)->toBe('5.35');
+});
+
+it('preserves the latest historical weight when the profile weight is cleared', function () {
+    $pet = createProgressPet(['weight' => null]);
+    $pet->weightRecords()->create([
+        'weight' => '6.10',
+        'measured_at' => '2026-12-01',
+    ]);
+    $this->actingAs($pet->user);
+
+    $this->put(route('pets.update', $pet), [
+        'name' => $pet->name,
+        'species' => $pet->species,
+        'weight' => null,
+    ])->assertRedirect(route('pets.show', $pet));
+
+    expect($pet->weightRecords()->count())->toBe(1)
+        ->and($pet->fresh()->weight)->toBe('6.10');
 });
 
 it('preserves a legacy profile weight until the first history entry and synchronizes archived pets', function () {

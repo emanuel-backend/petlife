@@ -24,12 +24,12 @@ class PetPolicy
 
     public function update(User $user, Pet $pet): bool
     {
-        return $user->is($pet->user);
+        return $user->is($pet->user) && ! $pet->trashed();
     }
 
     public function delete(User $user, Pet $pet): bool
     {
-        return $user->is($pet->user);
+        return $user->is($pet->user) && ! $pet->trashed();
     }
 
     public function restore(User $user, Pet $pet): bool

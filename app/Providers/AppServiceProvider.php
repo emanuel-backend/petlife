@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Modules\Pets\Events\PetArchived;
+use App\Modules\Pets\Events\PetProfileWeightChanged;
+use App\Modules\Progress\HealthRecords\Listeners\RecordProfileWeightAsMeasurement;
+use App\Modules\Tasks\Listeners\EndActiveTaskSeriesForArchivedPet;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Event::listen(PetArchived::class, EndActiveTaskSeriesForArchivedPet::class);
+        Event::listen(PetProfileWeightChanged::class, RecordProfileWeightAsMeasurement::class);
     }
 }

@@ -187,6 +187,57 @@ it('rejects invalid data on create and update for each health record type', func
         ->assertJsonValidationErrors($case['invalid_field']);
 })->with(fn () => healthRecordApiData());
 
+it('rejects medication and vaccination dates before their reference dates', function () {
+    $owner = User::factory()->create();
+    $pet = createHealthRecordApiPet($owner);
+    $this->actingAs($owner);
+
+    $medicationUrl = "/api/pets/{$pet->id}/medication-records";
+    $invalidMedication = [
+        'medication_name' => 'Medicamento',
+        'started_at' => '2026-08-05',
+        'ended_at' => '2026-08-04',
+    ];
+
+    $this->postJson($medicationUrl, $invalidMedication)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('ended_at');
+
+    $medication = $pet->medicationRecords()->create([
+        'medication_name' => 'Medicamento',
+        'started_at' => '2026-08-01',
+        'ended_at' => '2026-08-05',
+    ]);
+
+    $this->putJson("{$medicationUrl}/{$medication->id}", $invalidMedication)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('ended_at');
+
+    $vaccinationUrl = "/api/pets/{$pet->id}/vaccination-records";
+    $invalidVaccination = [
+        'vaccine_name' => 'Antirrábica',
+        'applied_at' => '2026-08-05',
+        'next_due_at' => '2026-08-04',
+    ];
+
+    $this->postJson($vaccinationUrl, $invalidVaccination)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('next_due_at');
+
+    $vaccination = $pet->vaccinationRecords()->create([
+        'vaccine_name' => 'Antirrábica',
+        'applied_at' => '2026-08-01',
+        'next_due_at' => '2027-08-01',
+    ]);
+
+    $this->putJson("{$vaccinationUrl}/{$vaccination->id}", $invalidVaccination)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('next_due_at');
+
+    expect($medication->fresh()->ended_at->toDateString())->toBe('2026-08-05')
+        ->and($vaccination->fresh()->next_due_at->toDateString())->toBe('2027-08-01');
+});
+
 it('prevents users from reading or mutating another user health records', function () {
     $owner = User::factory()->create();
     $otherUser = User::factory()->create();

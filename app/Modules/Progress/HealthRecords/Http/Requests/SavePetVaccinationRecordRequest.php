@@ -19,7 +19,7 @@ class SavePetVaccinationRecordRequest extends FormRequest
         return [
             'vaccine_name' => ['required', 'string', 'max:255'],
             'applied_at' => ['required', 'date_format:Y-m-d'],
-            'next_due_at' => ['nullable', 'date_format:Y-m-d'],
+            'next_due_at' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:applied_at'],
             'professional' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];

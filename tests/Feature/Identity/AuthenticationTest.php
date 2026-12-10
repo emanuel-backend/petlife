@@ -3,6 +3,7 @@
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,7 +15,7 @@ it('registers a user, hashes the password, sends verification and allows limited
 
     $this->post('/register', [
         'name' => 'PetLife Member',
-        'email' => 'member@example.com',
+        'email' => 'MEMBER@EXAMPLE.COM',
         'password' => 'Strong-password-123',
         'password_confirmation' => 'Strong-password-123',
     ])->assertRedirect('/dashboard');
@@ -42,12 +43,106 @@ it('rejects duplicate email addresses during registration', function () {
 
     $this->post('/register', [
         'name' => 'Another Member',
-        'email' => 'member@example.com',
+        'email' => 'MEMBER@EXAMPLE.COM',
         'password' => 'Strong-password-123',
         'password_confirmation' => 'Strong-password-123',
     ])->assertSessionHasErrors('email');
 
     expect(User::where('email', 'member@example.com')->count())->toBe(1);
+});
+
+it('throttles registration attempts by IP and normalized email', function () {
+    foreach (range(1, 5) as $attempt) {
+        $this->post('/register', [
+            'name' => 'PetLife Member',
+            'email' => 'MEMBER@EXAMPLE.COM',
+            'password' => 'short',
+            'password_confirmation' => 'different',
+        ])->assertSessionHasErrors('password');
+    }
+
+    $emailLimitResponse = $this->post('/register', [
+        'name' => 'PetLife Member',
+        'email' => 'member@example.com',
+        'password' => 'short',
+        'password_confirmation' => 'different',
+    ]);
+
+    $emailLimitResponse->assertTooManyRequests()->assertHeader('Retry-After');
+    $emailRetryAfter = $emailLimitResponse->headers->get('Retry-After');
+    expect($emailRetryAfter)->toBeNumeric();
+    expect((int) $emailRetryAfter)->toBeGreaterThan(0);
+
+    foreach (range(1, 5) as $attempt) {
+        $this->post('/register', [
+            'name' => 'PetLife Member',
+            'email' => "member{$attempt}@example.com",
+            'password' => 'short',
+            'password_confirmation' => 'different',
+        ])->assertSessionHasErrors('password');
+    }
+
+    $ipLimitResponse = $this->post('/register', [
+        'name' => 'PetLife Member',
+        'email' => 'another@example.com',
+        'password' => 'short',
+        'password_confirmation' => 'different',
+    ]);
+
+    $ipLimitResponse->assertTooManyRequests()->assertHeader('Retry-After');
+    $ipRetryAfter = $ipLimitResponse->headers->get('Retry-After');
+    expect($ipRetryAfter)->toBeNumeric();
+    expect((int) $ipRetryAfter)->toBeGreaterThan(0);
+
+    $this->assertDatabaseCount('users', 0);
+});
+
+it('rejects registration while another request holds the limiter lock', function () {
+    $lock = Cache::lock('registration:lock:ip:'.hash('sha256', '127.0.0.1'), 30);
+    expect($lock->get())->toBeTrue();
+
+    try {
+        $response = $this->post('/register', [
+            'name' => 'PetLife Member',
+            'email' => 'member@example.com',
+            'password' => 'Strong-password-123',
+            'password_confirmation' => 'Strong-password-123',
+        ]);
+
+        $response->assertTooManyRequests()->assertHeader('Retry-After');
+        $retryAfter = $response->headers->get('Retry-After');
+        expect($retryAfter)->toBeNumeric();
+        expect((int) $retryAfter)->toBeGreaterThan(0);
+        $this->assertDatabaseCount('users', 0);
+    } finally {
+        $lock->release();
+    }
+});
+
+it('allows registration after limiter lock contention has ended', function () {
+    Notification::fake();
+    $lock = Cache::lock('registration:lock:ip:'.hash('sha256', '127.0.0.1'), 30);
+    expect($lock->get())->toBeTrue();
+
+    try {
+        $this->post('/register', [
+            'name' => 'PetLife Member',
+            'email' => 'member@example.com',
+            'password' => 'Strong-password-123',
+            'password_confirmation' => 'Strong-password-123',
+        ])->assertTooManyRequests();
+    } finally {
+        $lock->release();
+    }
+
+    $this->post('/register', [
+        'name' => 'PetLife Member',
+        'email' => 'member@example.com',
+        'password' => 'Strong-password-123',
+        'password_confirmation' => 'Strong-password-123',
+    ])->assertRedirect('/dashboard');
+
+    $this->assertDatabaseHas('users', ['email' => 'member@example.com']);
 });
 
 it('authenticates valid credentials and rejects invalid credentials', function () {
@@ -179,7 +274,7 @@ it('updates profile details and requires verification again after changing email
 
     $this->put('/profile', [
         'name' => 'New Name',
-        'email' => 'new-member@example.com',
+        'email' => 'NEW-MEMBER@EXAMPLE.COM',
     ])->assertRedirect('/profile');
 
     $user->refresh();
@@ -203,7 +298,7 @@ it('rejects profile updates using another account email', function () {
 
     $this->put('/profile', [
         'name' => 'Member',
-        'email' => 'taken@example.com',
+        'email' => 'TAKEN@EXAMPLE.COM',
     ])->assertSessionHasErrors('email');
 
     expect($user->fresh()->email)->toBe('member@example.com');

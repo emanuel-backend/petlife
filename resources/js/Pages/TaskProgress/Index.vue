@@ -26,6 +26,8 @@ class ApiError extends Error {
     }
 }
 
+class ApiResponseError extends Error {}
+
 function progressUrl() {
     const params = new URLSearchParams({
         from: filterForm.from,
@@ -54,21 +56,40 @@ async function requestApi(url) {
     try {
         payload = await response.json();
     } catch {
-        throw new Error('O servidor retornou uma resposta inválida. Tente novamente.');
+        if (!response.ok) {
+            throw new ApiError('Não foi possível carregar o progresso.', response.status);
+        }
+
+        throw new ApiResponseError('O servidor retornou uma resposta inválida. Tente novamente.');
     }
 
     if (!response.ok) {
-        throw new ApiError(payload.message ?? 'Não foi possível carregar o progresso.', response.status);
+        const message = typeof payload?.message === 'string'
+            ? payload.message
+            : 'Não foi possível carregar o progresso.';
+
+        throw new ApiError(message, response.status);
     }
 
-    if (!payload.metrics || !Array.isArray(payload.history?.data)) {
-        throw new Error('O servidor retornou dados incompletos. Tente novamente.');
+    if (
+        !payload
+        || typeof payload !== 'object'
+        || !payload.metrics
+        || typeof payload.metrics !== 'object'
+        || Array.isArray(payload.metrics)
+        || !Array.isArray(payload.history?.data)
+    ) {
+        throw new ApiResponseError('O servidor retornou dados incompletos. Tente novamente.');
     }
 
     return payload;
 }
 
 function errorMessage(requestError) {
+    if (requestError instanceof ApiResponseError) {
+        return requestError.message;
+    }
+
     if (requestError instanceof ApiError) {
         if (requestError.status === 401) {
             return 'Sua sessão expirou. Entre novamente para continuar.';
@@ -85,6 +106,8 @@ function errorMessage(requestError) {
         if (requestError.status === 404) {
             return 'O progresso solicitado não foi encontrado.';
         }
+
+        return `O servidor respondeu com erro (HTTP ${requestError.status}). Tente novamente.`;
     }
 
     return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
@@ -237,6 +260,9 @@ onMounted(() => loadProgress());
                         class="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 font-normal"
                     >
                 </label>
+                <p class="text-sm text-stone-600 sm:col-span-2 lg:col-span-4">
+                    O período considera a data agendada da tarefa, não a data em que foi concluída ou cancelada.
+                </p>
                 <label for="progress-pet" class="text-sm font-medium">
                     Pet
                     <select

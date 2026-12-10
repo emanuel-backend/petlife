@@ -88,7 +88,11 @@ describe('HealthRecords page', () => {
         };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url) => (
             String(url).includes('/weight-records')
-                ? Promise.resolve(jsonResponse({ data: [weight], links: { next: null } }))
+                ? Promise.resolve(jsonResponse({
+                    data: [weight],
+                    links: { next: null },
+                    meta: { total: 15 },
+                }))
                 : Promise.resolve(jsonResponse(emptyCollection))
         )));
 
@@ -97,6 +101,8 @@ describe('HealthRecords page', () => {
 
         expect(wrapper.text()).toContain('Peso: 8,25 kg');
         expect(wrapper.get('[aria-label="Gráfico de evolução do peso de Luna"]').findAll('circle')).toHaveLength(1);
+        expect(wrapper.get('nav[aria-label="Categorias do histórico"]').text()).toContain('Peso (15)');
+        expect(wrapper.get('nav[aria-label="Categorias do histórico"]').text()).toContain('Vacinas (0)');
 
         const tabs = wrapper.findAll('nav[aria-label="Categorias do histórico"] button');
         await tabs.find((tab) => tab.text().includes('Vacinas')).trigger('click');
@@ -187,9 +193,87 @@ describe('HealthRecords page', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain('somente para consulta');
+        expect(wrapper.get('a[href="/pets/4"]').text()).toContain('Voltar para Rex');
         expect(wrapper.findAll('button').some((button) => button.text().includes('Novo registro'))).toBe(false);
         expect(wrapper.findAll('button').some((button) => button.text() === 'Editar')).toBe(false);
         expect(wrapper.findAll('button').some((button) => button.text() === 'Excluir')).toBe(false);
+
+        wrapper.unmount();
+    });
+
+    it('does not show an empty weight chart while loading or after a request error', async () => {
+        let resolveWeightRequest;
+        vi.stubGlobal('fetch', vi.fn((url) => (
+            String(url).includes('/weight-records')
+                ? new Promise((resolve) => {
+                    resolveWeightRequest = resolve;
+                })
+                : Promise.resolve(jsonResponse(emptyCollection))
+        )));
+
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(wrapper.find('[aria-label="Gráfico de evolução do peso de Luna"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Ainda não há medições de peso para exibir.');
+
+        resolveWeightRequest(jsonResponse({ message: 'Unavailable' }, 500));
+        await flushPromises();
+
+        expect(wrapper.find('[aria-label="Gráfico de evolução do peso de Luna"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Ainda não há medições de peso para exibir.');
+        expect(wrapper.text()).toContain('O servidor respondeu com erro (HTTP 500).');
+
+        wrapper.unmount();
+    });
+
+    it('retries a failed second page without losing the loaded health records', async () => {
+        const firstRecord = {
+            id: 41,
+            pet_id: 1,
+            weight: '8.25',
+            measured_at: '2026-11-20',
+            notes: null,
+        };
+        const secondRecord = {
+            ...firstRecord,
+            id: 42,
+            weight: '8.50',
+            measured_at: '2026-11-21',
+        };
+        const secondPageUrl = 'http://localhost/api/pets/1/weight-records?page=2';
+        let secondPageAttempts = 0;
+
+        vi.stubGlobal('fetch', vi.fn((url) => {
+            if (String(url).includes('page=2')) {
+                secondPageAttempts += 1;
+
+                return Promise.resolve(secondPageAttempts === 1
+                    ? jsonResponse({ message: 'Unavailable' }, 500)
+                    : jsonResponse({ data: [secondRecord], links: { next: null } }));
+            }
+
+            return Promise.resolve(String(url).includes('/weight-records')
+                ? jsonResponse({ data: [firstRecord], links: { next: secondPageUrl } })
+                : jsonResponse(emptyCollection));
+        }));
+
+        const wrapper = mountPage();
+        await flushPromises();
+        await buttonWithText(wrapper, 'Carregar mais registros').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Peso: 8,25 kg');
+        expect(wrapper.text()).toContain('O servidor respondeu com erro (HTTP 500).');
+        expect(String(fetch.mock.calls[5][0])).toBe(secondPageUrl);
+
+        await buttonWithText(wrapper, 'Tentar novamente').trigger('click');
+        await flushPromises();
+
+        expect(String(fetch.mock.calls[6][0])).toBe(secondPageUrl);
+        expect(wrapper.text()).toContain('Peso: 8,25 kg');
+        expect(wrapper.text()).toContain('Peso: 8,50 kg');
+        expect(secondPageAttempts).toBe(2);
 
         wrapper.unmount();
     });

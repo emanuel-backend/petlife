@@ -4,7 +4,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import PetLayout from '../../Layouts/PetLayout.vue';
 import HealthRecordForm from '../../Modules/Progress/HealthRecordForm.vue';
 import WeightHistoryChart from '../../Modules/Progress/WeightHistoryChart.vue';
-import { ProgressApiError, requestProgressApi } from '../../Modules/Progress/requestProgressApi.js';
+import {
+    ProgressApiError,
+    ProgressApiResponseError,
+    requestProgressApi,
+} from '../../Modules/Progress/requestProgressApi.js';
 
 const props = defineProps({
     pet: { type: Object, required: true },
@@ -19,7 +23,7 @@ const categories = [
 ];
 
 const recordStates = reactive(Object.fromEntries(
-    categories.map(({ key }) => [key, { data: [], next: null, loading: false, error: null }]),
+    categories.map(({ key }) => [key, { data: [], total: null, next: null, loading: false, error: null, retryRequest: null }]),
 ));
 const activeCategory = ref('all');
 const createCategory = ref('weight');
@@ -54,6 +58,10 @@ function collectionUrl(category) {
 }
 
 function errorMessage(error) {
+    if (error instanceof ProgressApiResponseError) {
+        return error.message;
+    }
+
     if (error instanceof ProgressApiError) {
         if (error.status === 401) {
             return 'Sua sessão expirou. Entre novamente para continuar.';
@@ -70,6 +78,8 @@ function errorMessage(error) {
         if (error.status === 422) {
             return 'Confira os campos destacados e tente novamente.';
         }
+
+        return `O servidor respondeu com erro (HTTP ${error.status}). Tente novamente.`;
     }
 
     return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
@@ -80,11 +90,14 @@ async function loadCategory(categoryKey, { url = null, append = false } = {}) {
     const state = recordStates[categoryKey];
     state.loading = true;
     state.error = null;
+    state.retryRequest = { url, append };
 
     try {
         const response = await requestProgressApi(url ?? collectionUrl(category));
         state.data = append ? [...state.data, ...response.data] : response.data;
+        state.total = Number.isFinite(response.meta?.total) ? response.meta.total : null;
         state.next = response.links?.next ?? null;
+        state.retryRequest = null;
     } catch (error) {
         state.error = errorMessage(error);
     } finally {
@@ -97,7 +110,15 @@ async function loadAll() {
 }
 
 async function retryErrors() {
-    await Promise.all(visibleErrors.value.map(({ key }) => loadCategory(key)));
+    await Promise.all(visibleErrors.value.map(({ key }) => retryCategory(key)));
+}
+
+function retryCategory(categoryKey) {
+    const state = recordStates[categoryKey];
+
+    if (state.retryRequest && !state.loading) {
+        loadCategory(categoryKey, state.retryRequest);
+    }
 }
 
 async function loadMore() {
@@ -311,12 +332,12 @@ onMounted(loadAll);
                     @click="activeCategory = category.key"
                 >
                     {{ category.label }}
-                    <span class="ml-1 opacity-75">({{ recordStates[category.key].data.length }})</span>
+                    <span class="ml-1 opacity-75">({{ recordStates[category.key].total ?? recordStates[category.key].data.length }})</span>
                 </button>
             </nav>
 
             <WeightHistoryChart
-                v-if="activeCategory === 'all' || activeCategory === 'weight'"
+                v-if="(activeCategory === 'all' || activeCategory === 'weight') && (recordStates.weight.data.length || (!recordStates.weight.loading && !recordStates.weight.error))"
                 class="mt-5"
                 :pet-name="pet.name"
                 :measurements="recordStates.weight.data"
@@ -334,7 +355,7 @@ onMounted(loadAll);
                     class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800"
                 >
                     <span>{{ error.label }}: {{ error.message }}</span>
-                    <button type="button" class="font-semibold underline" @click="loadCategory(error.key)">Tentar novamente</button>
+                    <button type="button" class="font-semibold underline" @click="retryCategory(error.key)">Tentar novamente</button>
                 </div>
             </div>
 

@@ -79,7 +79,8 @@ it('updates a pet and archives and restores it without deleting its record', fun
     ]))->assertRedirect(route('pets.show', $pet));
 
     expect($pet->fresh()->name)->toBe('Mimi Luna')
-        ->and($pet->fresh()->weight)->toBe('4.50');
+        ->and($pet->fresh()->weight)->toBe('4.50')
+        ->and($pet->weightRecords()->count())->toBe(0);
 
     $this->delete(route('pets.destroy', $pet))->assertRedirect(route('pets.index'));
     expect($pet->fresh()->trashed())->toBeTrue();
@@ -112,6 +113,36 @@ it('returns not found when another user tries to access or change a pet', functi
 
     expect($pet->fresh()->name)->toBe('Mimi')
         ->and($pet->fresh()->trashed())->toBeFalse();
+});
+
+it('allows the owner to view an archived pet while hiding it from other users', function () {
+    $owner = User::factory()->create();
+    $pet = $owner->pets()->create(validPetData());
+    $this->actingAs($owner);
+
+    $this->delete(route('pets.destroy', $pet))->assertRedirect(route('pets.index'));
+    $archivedPet = $pet->fresh();
+
+    $this->get(route('pets.show', $pet))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Pets/Show')
+            ->where('pet.id', $pet->id)
+            ->where('pet.deleted_at', $archivedPet->deleted_at->toISOString()));
+
+    $this->actingAs(User::factory()->create());
+    $this->get(route('pets.show', $pet))->assertNotFound();
+});
+
+it('allows owners to view and restore archived pets but denies update and delete', function () {
+    $owner = User::factory()->create();
+    $pet = $owner->pets()->create(validPetData());
+    $pet->delete();
+
+    expect($owner->can('view', $pet))->toBeTrue()
+        ->and($owner->can('restore', $pet))->toBeTrue()
+        ->and($owner->can('update', $pet))->toBeFalse()
+        ->and($owner->can('delete', $pet))->toBeFalse();
 });
 
 it('stores photos privately, authorizes photo access, and removes replaced photos', function () {

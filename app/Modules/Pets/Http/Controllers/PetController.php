@@ -67,7 +67,7 @@ class PetController extends Controller
 
     public function show(Request $request, string $pet): Response
     {
-        $pet = $request->user()->pets()->findOrFail($pet);
+        $pet = $request->user()->pets()->withTrashed()->findOrFail($pet);
         Gate::authorize('view', $pet);
 
         return Inertia::render('Pets/Show', [

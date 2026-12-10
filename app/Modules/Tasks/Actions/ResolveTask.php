@@ -2,6 +2,7 @@
 
 namespace App\Modules\Tasks\Actions;
 
+use App\Models\Pet;
 use App\Models\Task;
 use App\Models\TaskSeries;
 use App\Modules\Tasks\Enums\TaskStatus;
@@ -20,6 +21,12 @@ class ResolveTask
             $task = Task::query()->lockForUpdate()->findOrFail($task->getKey());
             abort_unless($task->status === TaskStatus::Pending, 409, 'Esta tarefa já foi concluída ou cancelada.');
 
+            $petBelongsToUser = Pet::withTrashed()
+                ->whereKey($task->pet_id)
+                ->where('user_id', $task->user_id)
+                ->exists();
+            abort_unless($petBelongsToUser, 404);
+
             $task->status = $status;
             $task->completed_at = $status === TaskStatus::Completed ? now() : null;
             $task->cancelled_at = $status === TaskStatus::Canceled ? now() : null;
@@ -30,8 +37,12 @@ class ResolveTask
             }
 
             $series = TaskSeries::query()
+                ->where('user_id', $task->user_id)
+                ->where('pet_id', $task->pet_id)
                 ->lockForUpdate()
-                ->findOrFail($task->task_series_id);
+                ->find($task->task_series_id);
+
+            abort_unless($series !== null, 404);
 
             if (! $series->isActive()) {
                 return $task;

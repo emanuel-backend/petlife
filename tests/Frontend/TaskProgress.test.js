@@ -122,6 +122,7 @@ describe('TaskProgress page', () => {
         expect(wrapper.text()).toContain('33,3%');
         expect(wrapper.text()).toContain('Dar banho');
         expect(wrapper.text()).toContain('Concluída em');
+        expect(wrapper.text()).toContain('O período considera a data agendada da tarefa');
         expect(wrapper.get('#progress-pet').text()).toContain('Luna (arquivado)');
 
         wrapper.unmount();
@@ -173,6 +174,48 @@ describe('TaskProgress page', () => {
         wrapper.unmount();
     });
 
+    it('retries a failed second page without losing the loaded tasks', async () => {
+        const firstTask = progressResponse().history.data[0];
+        const secondTask = { ...firstTask, id: 9, title: 'Passear' };
+        const secondPageUrl = 'http://localhost/api/task-progress?page=2&from=2026-12-01&to=2026-12-04';
+        let secondPageAttempts = 0;
+
+        vi.stubGlobal('fetch', vi.fn((url) => {
+            if (String(url).includes('page=2')) {
+                secondPageAttempts += 1;
+
+                return Promise.resolve(secondPageAttempts === 1
+                    ? jsonResponse({ message: 'Unavailable' }, 500)
+                    : jsonResponse(progressResponse({
+                        history: { data: [secondTask], links: { next: null } },
+                    })));
+            }
+
+            return Promise.resolve(jsonResponse(progressResponse({
+                history: { data: [firstTask], links: { next: secondPageUrl } },
+            })));
+        }));
+
+        const wrapper = mountPage();
+        await flushPromises();
+        await buttonWithText(wrapper, 'Carregar mais tarefas').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Dar banho');
+        expect(wrapper.text()).toContain('O servidor respondeu com erro (HTTP 500).');
+        expect(String(fetch.mock.calls[1][0])).toBe(secondPageUrl);
+
+        await buttonWithText(wrapper, 'Tentar novamente').trigger('click');
+        await flushPromises();
+
+        expect(String(fetch.mock.calls[2][0])).toBe(secondPageUrl);
+        expect(wrapper.text()).toContain('Dar banho');
+        expect(wrapper.text()).toContain('Passear');
+        expect(secondPageAttempts).toBe(2);
+
+        wrapper.unmount();
+    });
+
     it('shows an empty state and resets filters to the initial period', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(progressResponse({
             history: { data: [], links: { next: null } },
@@ -214,6 +257,81 @@ describe('TaskProgress page', () => {
         await flushPromises();
         expect(wrapper.text()).not.toContain('Não foi possível conectar ao servidor');
         expect(wrapper.text()).toContain('Dar banho');
+
+        wrapper.unmount();
+    });
+
+    it('shows an HTTP error for server failures instead of reporting a connection failure', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'Unavailable' }, 500)));
+
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('O servidor respondeu com erro (HTTP 500).');
+        expect(wrapper.text()).not.toContain('Não foi possível conectar ao servidor');
+
+        wrapper.unmount();
+    });
+
+    it('shows an invalid-response error for malformed JSON', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: vi.fn().mockRejectedValue(new SyntaxError('Unexpected token')),
+        }));
+
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('O servidor retornou uma resposta inválida.');
+        expect(wrapper.text()).not.toContain('Não foi possível conectar ao servidor');
+
+        wrapper.unmount();
+    });
+
+    it('shows an invalid-response error for an incompatible JSON envelope', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+            metrics: [],
+            history: { data: {} },
+        })));
+
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('O servidor retornou dados incompletos.');
+        expect(wrapper.text()).not.toContain('Não foi possível conectar ao servidor');
+
+        wrapper.unmount();
+    });
+
+    it('preserves the HTTP error classification when a server failure has no JSON body', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: false,
+            status: 500,
+            json: vi.fn().mockRejectedValue(new SyntaxError('Unexpected token')),
+        }));
+
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('O servidor respondeu com erro (HTTP 500).');
+        expect(wrapper.text()).not.toContain('Não foi possível conectar ao servidor');
+
+        wrapper.unmount();
+    });
+
+    it.each([
+        [401, 'Sua sessão expirou. Entre novamente para continuar.'],
+        [403, 'Você não tem autorização para consultar este progresso.'],
+        [404, 'O progresso solicitado não foi encontrado.'],
+        [422, 'Confira o período selecionado e tente novamente.'],
+    ])('preserves the message for HTTP %i responses', async (status, message) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'Request failed' }, status)));
+
+        const wrapper = mountPage();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain(message);
 
         wrapper.unmount();
     });

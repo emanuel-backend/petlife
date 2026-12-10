@@ -187,6 +187,54 @@ it('continues a recurring series after canceling one occurrence and can end the 
     expect($user->tasks()->count())->toBe(2);
 });
 
+it('ends pet recurring series on archive and preserves tasks across resolution and restoration', function () {
+    CarbonImmutable::setTestNow('2026-12-10 10:00:00');
+    $user = User::factory()->create();
+    $pet = $user->pets()->create([
+        'name' => 'Rex',
+        'species' => 'dog',
+    ]);
+    $completedTask = createRecurringTaskFor($user, $pet, 'daily', '2026-12-10', '09:00:00');
+    $this->actingAs($user);
+
+    $this->patch(route('tasks.complete', $completedTask))->assertRedirect(route('tasks.index'));
+
+    $completedSeriesId = $completedTask->task_series_id;
+    $pendingTask = $user->tasks()
+        ->where('task_series_id', $completedSeriesId)
+        ->where('occurrence_number', 2)
+        ->sole();
+    $canceledTask = createRecurringTaskFor($user, $pet, 'weekly', '2026-12-10');
+    $oneTimeTask = createTaskFor($user, $pet, ['title' => 'Consulta única']);
+    $canceledSeriesId = $canceledTask->task_series_id;
+    $originalTaskIds = $user->tasks()->orderBy('id')->pluck('id')->all();
+
+    $this->delete(route('pets.destroy', $pet))->assertRedirect(route('pets.index'));
+
+    expect(TaskSeries::findOrFail($completedSeriesId)->isActive())->toBeFalse()
+        ->and(TaskSeries::findOrFail($canceledSeriesId)->isActive())->toBeFalse()
+        ->and($user->tasks()->orderBy('id')->pluck('id')->all())->toBe($originalTaskIds);
+
+    $this->patch(route('tasks.cancel', $canceledTask))->assertRedirect(route('tasks.index'));
+
+    expect($canceledTask->fresh()->status)->toBe(TaskStatus::Canceled)
+        ->and($oneTimeTask->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($oneTimeTask->fresh()->task_series_id)->toBeNull()
+        ->and($user->tasks()->orderBy('id')->pluck('id')->all())->toBe($originalTaskIds);
+
+    $this->patch(route('pets.restore', $pet->getKey()))->assertRedirect(route('pets.index'));
+
+    expect($pet->fresh()->trashed())->toBeFalse()
+        ->and(TaskSeries::findOrFail($completedSeriesId)->isActive())->toBeFalse()
+        ->and(TaskSeries::findOrFail($canceledSeriesId)->isActive())->toBeFalse()
+        ->and($user->tasks()->orderBy('id')->pluck('id')->all())->toBe($originalTaskIds);
+
+    $this->patch(route('tasks.complete', $pendingTask))->assertRedirect(route('tasks.index'));
+
+    expect($pendingTask->fresh()->status)->toBe(TaskStatus::Completed)
+        ->and($user->tasks()->orderBy('id')->pluck('id')->all())->toBe($originalTaskIds);
+});
+
 it('edits only the current occurrence and preserves the series template for the next one', function () {
     CarbonImmutable::setTestNow('2026-12-04 10:00:00');
     $user = User::factory()->create();
@@ -241,6 +289,44 @@ it('isolates task details, updates, completion and filters by user', function ()
             ->component('Tasks/Index')
             ->where('tasks.data.0.pet_name', 'Luna')
             ->missing('tasks.data.1'));
+});
+
+it('returns not found and preserves task data when a recurring ownership chain is inconsistent', function () {
+    $owner = User::factory()->create();
+    $ownerPet = $owner->pets()->create([
+        'name' => 'Rex',
+        'species' => 'dog',
+    ]);
+    $other = User::factory()->create();
+    $otherPet = $other->pets()->create([
+        'name' => 'Luna',
+        'species' => 'cat',
+    ]);
+    $otherTask = createRecurringTaskFor($other, $otherPet, 'weekly', '2026-12-10');
+    $taskWithOtherUsersSeries = createTaskFor($owner, $ownerPet, [
+        'task_series_id' => $otherTask->task_series_id,
+        'occurrence_number' => 2,
+    ]);
+    $taskWithOtherUsersPet = createRecurringTaskFor($owner, $otherPet, 'daily', '2026-12-10');
+    $oneTimeTaskWithOtherUsersPet = createTaskFor($owner, $otherPet, ['title' => 'Tarefa isolada']);
+    $ownerTaskCount = $owner->tasks()->count();
+    $otherTaskCount = $other->tasks()->count();
+    $otherSeriesTaskCount = $other->taskSeries()->firstOrFail()->tasks()->count();
+    $ownerForeignPetSeriesTaskCount = $owner->taskSeries()->where('pet_id', $otherPet->id)->firstOrFail()->tasks()->count();
+    $this->actingAs($owner);
+
+    $this->patch(route('tasks.complete', $taskWithOtherUsersSeries))->assertNotFound();
+    $this->patch(route('tasks.complete', $taskWithOtherUsersPet))->assertNotFound();
+    $this->patch(route('tasks.complete', $oneTimeTaskWithOtherUsersPet))->assertNotFound();
+
+    expect($taskWithOtherUsersSeries->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($taskWithOtherUsersPet->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($oneTimeTaskWithOtherUsersPet->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($owner->tasks()->count())->toBe($ownerTaskCount)
+        ->and($other->tasks()->count())->toBe($otherTaskCount)
+        ->and($other->taskSeries()->firstOrFail()->tasks()->count())->toBe($otherSeriesTaskCount)
+        ->and($owner->taskSeries()->where('pet_id', $otherPet->id)->firstOrFail()->tasks()->count())
+        ->toBe($ownerForeignPetSeriesTaskCount);
 });
 
 it('filters tasks by pet, date and overdue status', function () {
