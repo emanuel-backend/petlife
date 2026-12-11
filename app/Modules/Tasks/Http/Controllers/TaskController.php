@@ -188,12 +188,22 @@ class TaskController extends Controller
      */
     private function taskData(Task $task): array
     {
+        $pet = $task->pet;
+        $pet = $pet !== null && (int) $pet->user_id === (int) $task->user_id
+            ? $pet
+            : null;
         $series = $task->series;
+        $series = $pet !== null
+            && $series !== null
+            && (int) $series->user_id === (int) $task->user_id
+            && (int) $series->pet_id === (int) $task->pet_id
+                ? $series
+                : null;
 
         return [
             'id' => $task->getKey(),
-            'pet_id' => $task->pet_id,
-            'pet_name' => $task->pet?->name ?? 'Pet arquivado',
+            'pet_id' => $pet?->getKey(),
+            'pet_name' => $pet?->name ?? 'Pet indisponível',
             'title' => $task->title,
             'description' => $task->description,
             'scheduled_date' => $task->scheduled_date->toDateString(),
@@ -208,7 +218,7 @@ class TaskController extends Controller
             'series_frequency' => $series?->frequency?->value,
             'series_frequency_label' => $series?->frequency?->label(),
             'series_active' => $series?->isActive() ?? false,
-            'occurrence_number' => $task->occurrence_number,
+            'occurrence_number' => $series === null ? null : $task->occurrence_number,
         ];
     }
 

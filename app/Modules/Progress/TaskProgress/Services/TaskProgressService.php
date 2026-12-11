@@ -119,11 +119,23 @@ class TaskProgressService
      */
     private function taskData(Task $task, CarbonImmutable $now): array
     {
+        $pet = $task->pet;
+        $pet = $pet !== null && (int) $pet->user_id === (int) $task->user_id
+            ? $pet
+            : null;
+        $series = $task->series;
+        $series = $pet !== null
+            && $series !== null
+            && (int) $series->user_id === (int) $task->user_id
+            && (int) $series->pet_id === (int) $task->pet_id
+                ? $series
+                : null;
+
         return [
             'id' => $task->getKey(),
-            'pet_id' => $task->pet_id,
-            'pet_name' => $task->pet?->name ?? 'Pet arquivado',
-            'pet_archived' => $task->pet?->trashed() ?? true,
+            'pet_id' => $pet?->getKey(),
+            'pet_name' => $pet?->name ?? 'Pet indisponível',
+            'pet_archived' => $pet?->trashed(),
             'title' => $task->title,
             'description' => $task->description,
             'scheduled_date' => $task->scheduled_date->toDateString(),
@@ -135,9 +147,9 @@ class TaskProgressService
             'completed_at' => $task->completed_at?->toISOString(),
             'cancelled_at' => $task->cancelled_at?->toISOString(),
             'event_at' => $this->eventAt($task),
-            'series_id' => $task->task_series_id,
-            'series_frequency' => $task->series?->frequency?->value,
-            'occurrence_number' => $task->occurrence_number,
+            'series_id' => $series?->getKey(),
+            'series_frequency' => $series?->frequency?->value,
+            'occurrence_number' => $series === null ? null : $task->occurrence_number,
         ];
     }
 

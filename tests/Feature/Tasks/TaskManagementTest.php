@@ -215,6 +215,16 @@ it('ends pet recurring series on archive and preserves tasks across resolution a
         ->and(TaskSeries::findOrFail($canceledSeriesId)->isActive())->toBeFalse()
         ->and($user->tasks()->orderBy('id')->pluck('id')->all())->toBe($originalTaskIds);
 
+    $this->get(route('tasks.edit', $oneTimeTask))->assertForbidden();
+    $this->put(route('tasks.update', $oneTimeTask), [
+        'title' => 'Tentar editar pet arquivado',
+        'description' => '',
+        'scheduled_date' => '2026-12-10',
+        'scheduled_time' => '',
+    ])->assertForbidden();
+
+    expect($oneTimeTask->fresh()->title)->toBe('Consulta única');
+
     $this->patch(route('tasks.cancel', $canceledTask))->assertRedirect(route('tasks.index'));
 
     expect($canceledTask->fresh()->status)->toBe(TaskStatus::Canceled)
@@ -233,6 +243,115 @@ it('ends pet recurring series on archive and preserves tasks across resolution a
 
     expect($pendingTask->fresh()->status)->toBe(TaskStatus::Completed)
         ->and($user->tasks()->orderBy('id')->pluck('id')->all())->toBe($originalTaskIds);
+});
+
+it('does not expose mismatched pet or series data in task reads', function () {
+    CarbonImmutable::setTestNow('2026-12-11 10:00:00');
+    $owner = User::factory()->create();
+    $ownerPet = $owner->pets()->create([
+        'name' => 'Rex',
+        'species' => 'dog',
+    ]);
+    $anotherOwnerPet = $owner->pets()->create([
+        'name' => 'Tico',
+        'species' => 'dog',
+    ]);
+    $other = User::factory()->create();
+    $otherPet = $other->pets()->create([
+        'name' => 'Luna',
+        'species' => 'cat',
+    ]);
+    $foreignSeries = $other->taskSeries()->create([
+        'pet_id' => $ownerPet->id,
+        'title' => 'Série de outro usuário',
+        'frequency' => 'weekly',
+        'start_date' => '2026-12-11',
+    ]);
+    $mismatchedPetSeries = $owner->taskSeries()->create([
+        'pet_id' => $anotherOwnerPet->id,
+        'title' => 'Série de outro pet',
+        'frequency' => 'daily',
+        'start_date' => '2026-12-11',
+    ]);
+    $taskWithForeignPet = createTaskFor($owner, $otherPet, [
+        'scheduled_date' => '2026-12-11',
+    ]);
+    $taskWithForeignSeries = createTaskFor($owner, $ownerPet, [
+        'task_series_id' => $foreignSeries->id,
+        'occurrence_number' => 1,
+        'scheduled_date' => '2026-12-11',
+    ]);
+    $taskWithMismatchedPetSeries = createTaskFor($owner, $ownerPet, [
+        'task_series_id' => $mismatchedPetSeries->id,
+        'occurrence_number' => 1,
+        'scheduled_date' => '2026-12-11',
+    ]);
+    $this->actingAs($owner);
+
+    $this->get(route('tasks.show', $taskWithForeignPet))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('task.pet_id', null)
+            ->where('task.pet_name', 'Pet indisponível')
+            ->where('task.series_id', null)
+            ->where('task.series_frequency', null)
+            ->where('task.series_frequency_label', null)
+            ->where('task.series_active', false)
+            ->where('task.occurrence_number', null));
+
+    $this->get(route('tasks.show', $taskWithForeignSeries))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('task.pet_id', $ownerPet->id)
+            ->where('task.pet_name', 'Rex')
+            ->where('task.series_id', null)
+            ->where('task.series_frequency', null)
+            ->where('task.series_frequency_label', null)
+            ->where('task.series_active', false)
+            ->where('task.occurrence_number', null));
+
+    $this->get(route('tasks.show', $taskWithMismatchedPetSeries))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('task.pet_id', $ownerPet->id)
+            ->where('task.pet_name', 'Rex')
+            ->where('task.series_id', null)
+            ->where('task.series_frequency', null)
+            ->where('task.series_frequency_label', null)
+            ->where('task.series_active', false)
+            ->where('task.occurrence_number', null));
+
+    $response = $this->getJson(route('api.task-progress.index', [
+        'from' => '2026-12-11',
+        'to' => '2026-12-11',
+    ]))->assertOk();
+    $history = collect($response->json('history.data'))->keyBy('id');
+    $foreignPetTaskData = $history->get($taskWithForeignPet->id);
+    $foreignUserSeriesTaskData = $history->get($taskWithForeignSeries->id);
+    $mismatchedPetSeriesTaskData = $history->get($taskWithMismatchedPetSeries->id);
+
+    expect($foreignPetTaskData['pet_id'])->toBeNull()
+        ->and($foreignPetTaskData['pet_name'])->toBe('Pet indisponível')
+        ->and($foreignPetTaskData['pet_archived'])->toBeNull()
+        ->and($foreignPetTaskData['series_id'])->toBeNull()
+        ->and($foreignPetTaskData['series_frequency'])->toBeNull()
+        ->and($foreignPetTaskData['occurrence_number'])->toBeNull()
+        ->and($foreignUserSeriesTaskData['pet_id'])->toBe($ownerPet->id)
+        ->and($foreignUserSeriesTaskData['pet_name'])->toBe('Rex')
+        ->and($foreignUserSeriesTaskData['series_id'])->toBeNull()
+        ->and($foreignUserSeriesTaskData['series_frequency'])->toBeNull()
+        ->and($foreignUserSeriesTaskData['occurrence_number'])->toBeNull()
+        ->and($mismatchedPetSeriesTaskData['pet_id'])->toBe($ownerPet->id)
+        ->and($mismatchedPetSeriesTaskData['pet_name'])->toBe('Rex')
+        ->and($mismatchedPetSeriesTaskData['series_id'])->toBeNull()
+        ->and($mismatchedPetSeriesTaskData['series_frequency'])->toBeNull()
+        ->and($mismatchedPetSeriesTaskData['occurrence_number'])->toBeNull();
+
+    expect($response->getContent())->not->toContain('Luna')
+        ->and($response->getContent())->not->toContain('weekly')
+        ->and($response->getContent())->not->toContain('daily');
+
+    CarbonImmutable::setTestNow();
 });
 
 it('edits only the current occurrence and preserves the series template for the next one', function () {

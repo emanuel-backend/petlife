@@ -25,7 +25,9 @@ class TaskPolicy
 
     public function update(User $user, Task $task): bool
     {
-        return $user->is($task->user) && $task->status === TaskStatus::Pending;
+        return $user->is($task->user)
+            && $task->status === TaskStatus::Pending
+            && $user->pets()->whereKey($task->pet_id)->exists();
     }
 
     public function resolve(User $user, Task $task): bool

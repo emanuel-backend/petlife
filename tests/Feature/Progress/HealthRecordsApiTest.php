@@ -2,6 +2,8 @@
 
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Progress\HealthRecords\Actions\SynchronizePetWeight;
+use Illuminate\Support\Facades\DB;
 
 function healthRecordApiCases(): array
 {
@@ -316,4 +318,52 @@ it('keeps the pet weight summary synchronized through the API', function () {
     $this->deleteJson("{$collectionUrl}/{$created['id']}")->assertNoContent();
 
     expect($pet->fresh()->weight)->toBeNull();
+});
+
+it('mutates weight records and synchronizes the summary within the pet transaction', function () {
+    $owner = User::factory()->create();
+    $pet = createHealthRecordApiPet($owner);
+    $originalRecord = $pet->weightRecords()->create([
+        'weight' => '10.00',
+        'measured_at' => '2026-11-01',
+    ]);
+    $baseTransactionLevel = DB::transactionLevel();
+    $transactionLevels = [];
+
+    $synchronizer = mock(SynchronizePetWeight::class);
+    $synchronizer->shouldReceive('execute')
+        ->times(3)
+        ->with($pet->id)
+        ->andReturnUsing(function (int $petId) use (&$transactionLevels): void {
+            $transactionLevels[] = DB::transactionLevel();
+            (new SynchronizePetWeight)->execute($petId);
+        });
+    $this->instance(SynchronizePetWeight::class, $synchronizer);
+
+    $collectionUrl = "/api/pets/{$pet->id}/weight-records";
+    $created = $this->actingAs($owner)
+        ->postJson($collectionUrl, [
+            'weight' => '11.00',
+            'measured_at' => '2026-11-02',
+        ])
+        ->assertCreated()
+        ->json('data');
+
+    expect($pet->fresh()->weight)->toBe('11.00');
+
+    $this->putJson("{$collectionUrl}/{$created['id']}", [
+        'weight' => '12.00',
+        'measured_at' => '2026-11-03',
+    ])->assertOk();
+
+    expect($pet->fresh()->weight)->toBe('12.00');
+
+    $this->deleteJson("{$collectionUrl}/{$created['id']}")->assertNoContent();
+
+    expect($transactionLevels)->toBe([
+        $baseTransactionLevel + 1,
+        $baseTransactionLevel + 1,
+        $baseTransactionLevel + 1,
+    ])->and($pet->fresh()->weight)->toBe('10.00')
+        ->and($originalRecord->fresh())->not->toBeNull();
 });
