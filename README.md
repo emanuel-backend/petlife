@@ -1,145 +1,121 @@
 # 🐾 PetLife
 
-**PetLife** é uma aplicação web que combina organização de tarefas, gerenciamento de rotina e gamificação por meio de animais de estimação virtuais.
+## 📌 Sobre o Projeto
 
-O objetivo é ajudar os usuários a desenvolver hábitos de organização e produtividade enquanto cuidam de seus pets virtuais. A conclusão de tarefas gera recompensas que podem ser utilizadas para atender às necessidades dos animais.
+O **PetLife** é uma aplicação web que combina organização de tarefas, gerenciamento de rotina e gamificação por meio de animais de estimação virtuais.
 
-## 🎯 Objetivo do projeto
+O objetivo do projeto é incentivar a produtividade e a organização pessoal de maneira interativa, permitindo que os usuários gerenciem suas atividades diárias enquanto cuidam de seus pets virtuais.
 
-Desenvolver uma aplicação que incentive a organização pessoal e a realização de atividades diárias por meio de uma experiência interativa e gamificada.
+A aplicação transforma a conclusão de tarefas em recompensas que podem ser utilizadas para atender às necessidades dos animais, criando uma experiência que une produtividade e diversão.
 
-## ✨ Funcionalidades
+### ✨ Principais funcionalidades
 
-### 👤 Gerenciamento de usuários
-- Cadastro e autenticação de usuários.
-- Login e logout.
-- Recuperação de senha.
-- Gerenciamento de perfil.
-- Verificação de e-mail.
+- **Gerenciamento de usuários:** cadastro, autenticação, recuperação de senha e gerenciamento de perfil.
+- **Gerenciamento de pets:** cadastro, personalização, imagem, arquivamento, restauração e exclusão de animais.
+- **Gerenciamento de tarefas:** criação, edição, conclusão, cancelamento e recorrência de atividades.
+- **Gamificação:** necessidades de fome, sede e felicidade dos pets, além de alteração de humor.
+- **Sistema de recompensas:** obtenção de alimentos e água ao concluir tarefas e utilização desses itens para cuidar dos animais.
+- **Inventário:** controle da quantidade de alimentos e água disponíveis.
+- **Acompanhamento de progresso:** indicadores de tarefas concluídas, pendentes e atrasadas, histórico e filtros por período e animal.
+- **Desenvolvimento dos pets:** registro de marcos e acontecimentos importantes.
+- **Tema visual:** suporte aos modos claro e escuro.
 
-### 🐶 Gerenciamento de pets
-- Cadastro de animais virtuais.
-- Personalização do nome e das informações do pet.
-- Adição de imagem.
-- Arquivamento e restauração de animais.
-- Exclusão permanente.
+## 👥 Integrantes
 
-### 📋 Gerenciamento de tarefas
-- Criação, edição e conclusão de tarefas.
-- Cancelamento de tarefas.
-- Organização por data e horário.
-- Associação de tarefas aos pets.
-- Suporte a tarefas recorrentes.
+- **Emanuel Santos da Silva** — N° 13
+- **Lucas Aureliano de Souza** — N° 27
 
-### 🎮 Gamificação e recompensas
-- Sistema de necessidades dos pets.
-- Controle de fome, sede e felicidade.
-- Alteração de humor conforme a felicidade.
-- Recompensas pela conclusão de tarefas.
-- Inventário de alimentos e água.
-- Utilização de itens para recuperar as necessidades dos animais.
-
-### ⏱️ Foco e produtividade
-- Sessões de foco com durações predefinidas.
-- Categorias de estudo, trabalho e lazer.
-- Associação opcional entre sessões de foco e tarefas.
-- Acompanhamento de sequência de dias de foco.
-
-### 📊 Acompanhamento de progresso
-- Indicadores de tarefas concluídas.
-- Acompanhamento de tarefas pendentes e atrasadas.
-- Histórico de atividades.
-- Filtros por período e animal.
-- Taxa de conclusão de tarefas.
-
-### 🏆 Desenvolvimento dos pets
-- Registro de marcos importantes.
-- Histórico de desenvolvimento dos animais.
-
-### 🎨 Interface
-- Interface responsiva.
-- Tema claro e escuro.
-- Navegação com Vue.js e Inertia.js.
-
-## 🛠️ Tecnologias utilizadas
+## 🛠️ Tecnologias Utilizadas
 
 ### Backend
-- PHP
-- Laravel
-- MySQL
+- PHP 8.4
+- Laravel 13
+- MySQL 8
 
 ### Frontend
-- Vue.js
-- Inertia.js
 - JavaScript
-- Tailwind CSS
-- Vite
+- Vue.js 3
+- Inertia.js
+- Tailwind CSS 4
+- Vite 8
 
 ### Testes
-- PHPUnit / Pest
+- Pest / PHPUnit
 - Vitest
 
 ### Ferramentas
 - Composer
 - Node.js
 - NPM
-- Git e GitHub
+- Git
+- GitHub
 
-## 📋 Requisitos
+## 📋 Pré-requisitos
 
-Para executar o projeto localmente, é necessário ter:
+Antes de executar o projeto, é necessário instalar:
 
-- PHP 8.3 ou superior.
-- Composer.
-- MySQL 8 ou compatível.
-- Node.js e NPM.
-- Git.
+| Tecnologia | Versão recomendada |
+|---|---|
+| PHP | 8.3 ou superior |
+| Composer | Versão compatível com Laravel 13 |
+| MySQL | 8.0 ou superior |
+| Node.js | Versão LTS compatível com as dependências |
+| NPM | Incluído na instalação do Node.js |
+| Git | Versão atual |
 
-## 🚀 Instalação
+Também é necessário possuir as extensões PHP exigidas pelo Laravel e pelas dependências do projeto.
 
-### 1. Clone o repositório
+## 🚀 Como executar o projeto
+
+### 1. Clonar o repositório
+
+Abra o terminal e execute:
 
 ```bash
 git clone https://github.com/emanuel-backend/petlife.git
 ```
 
-### 2. Entre na pasta do projeto
+### 2. Entrar na pasta do projeto
 
 ```bash
 cd petlife
 ```
 
-### 3. Instale as dependências do PHP
+### 3. Instalar as dependências do backend
+
+Utilize o Composer:
 
 ```bash
 composer install
 ```
 
-### 4. Instale as dependências do frontend
+### 4. Instalar as dependências do frontend
+
+Execute:
 
 ```bash
-npm install
+npm ci
 ```
 
-### 5. Configure o ambiente
+### 5. Configurar as variáveis de ambiente
 
-Copie o arquivo de configuração:
+Crie o arquivo `.env` a partir do modelo disponibilizado:
 
 ```bash
 cp .env.example .env
 ```
 
-Gere a chave da aplicação:
+Gere a chave de segurança da aplicação:
 
 ```bash
 php artisan key:generate
 ```
 
-### 6. Configure o banco de dados
+### 6. Configurar o banco de dados
 
-Crie um banco de dados MySQL chamado `petlife`.
+Primeiro, inicie o serviço MySQL e crie um banco de dados chamado `petlife`.
 
-Em seguida, configure as informações de conexão no arquivo `.env`:
+Depois, abra o arquivo `.env` e configure os dados de conexão:
 
 ```env
 DB_CONNECTION=mysql
@@ -150,92 +126,118 @@ DB_USERNAME=seu_usuario
 DB_PASSWORD=sua_senha
 ```
 
-Substitua os campos de usuário e senha pelas credenciais do seu MySQL.
+Substitua `seu_usuario` e `sua_senha` pelas credenciais configuradas no seu MySQL.
 
-### 7. Execute as migrations
+### 7. Criar as tabelas do banco de dados
+
+Com o banco configurado, execute:
 
 ```bash
 php artisan migrate
 ```
 
-### 8. Execute o projeto
+Esse comando executa as migrations do Laravel e cria a estrutura necessária para o funcionamento da aplicação.
 
-Abra dois terminais na pasta do projeto.
+### 8. Configurar o armazenamento de imagens
 
-**Terminal 1 — Backend:**
+Execute:
+
+```bash
+php artisan storage:link
+```
+
+Esse comando cria o link público utilizado para disponibilizar arquivos armazenados pela aplicação, como imagens dos pets.
+
+### 9. Executar a aplicação
+
+Para iniciar o projeto, abra dois terminais na pasta `petlife`.
+
+**Terminal 1 — Servidor Laravel:**
 
 ```bash
 php artisan serve
 ```
 
-**Terminal 2 — Frontend:**
+O servidor ficará disponível em:
+
+```text
+http://127.0.0.1:8000
+```
+
+**Terminal 2 — Servidor de desenvolvimento do frontend:**
 
 ```bash
 npm run dev
 ```
 
-Acesse a aplicação pelo endereço:
+Mantenha os dois terminais em execução enquanto estiver utilizando a aplicação.
 
-```text
-http://localhost:8000
-```
+### 10. Acessar o PetLife
 
-## 🧪 Testes
+Abra o navegador e acesse:
 
-Para executar os testes automatizados do backend:
+**http://127.0.0.1:8000**
+
+A partir desse endereço, será possível acessar a aplicação e realizar o cadastro de usuário.
+
+## 🧪 Executar os testes
+
+O projeto possui testes automatizados para verificar o funcionamento das funcionalidades implementadas.
+
+**Backend:**
 
 ```bash
 php artisan test
 ```
 
-Para executar os testes do frontend:
+**Frontend:**
 
 ```bash
 npm test -- --run
 ```
 
-## 📁 Organização do projeto
+## 📁 Estrutura do projeto
 
-O backend utiliza uma organização modular para separar responsabilidades e facilitar a manutenção.
-
-Principais diretórios:
+O backend utiliza uma organização modular, separando as funcionalidades e responsabilidades da aplicação.
 
 ```text
-app/
-├── Modules/
-│   ├── Focus/
-│   ├── Pets/
-│   ├── Progress/
-│   └── Tasks/
-├── Models/
-└── Providers/
-
-resources/
-└── js/
-    ├── Components/
-    ├── Layouts/
-    └── Pages/
-
-database/
-├── factories/
-├── migrations/
-└── seeders/
-
-tests/
-├── Feature/
-└── Frontend/
+petlife/
+├── app/
+│   ├── Modules/
+│   │   ├── Focus/
+│   │   ├── Pets/
+│   │   ├── Progress/
+│   │   └── Tasks/
+│   ├── Models/
+│   └── Providers/
+│
+├── database/
+│   ├── factories/
+│   ├── migrations/
+│   └── seeders/
+│
+├── resources/
+│   └── js/
+│       ├── Components/
+│       ├── Layouts/
+│       └── Pages/
+│
+├── routes/
+├── tests/
+│   ├── Feature/
+│   └── Frontend/
+│
+├── public/
+├── composer.json
+├── package.json
+└── README.md
 ```
 
-## 💡 Proposta do PetLife
+## 💡 Considerações finais
 
-O PetLife busca transformar a organização da rotina em uma experiência mais motivadora.
+O PetLife foi desenvolvido com a proposta de tornar a organização pessoal mais motivadora por meio da gamificação.
 
-Em vez de utilizar apenas listas tradicionais de tarefas, o usuário acompanha seu progresso e recebe recompensas que contribuem para o cuidado do seu animal virtual.
+Ao integrar gerenciamento de tarefas, acompanhamento de progresso e cuidados com animais virtuais, o projeto busca incentivar a criação de hábitos produtivos de forma interativa.
 
-A proposta é unir produtividade, organização e gamificação em uma única aplicação.
-
-## 👨‍💻 Autor
-
-**Emanuel Santos da Silva**
-
-Projeto desenvolvido para fins educacionais e de aprimoramento de conhecimentos em desenvolvimento web.
+---
+**PetLife — Organize sua rotina, conquiste seus objetivos e cuide do seu pet!** 🐾
